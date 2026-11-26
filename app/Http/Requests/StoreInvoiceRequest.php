@@ -26,6 +26,7 @@ class StoreInvoiceRequest extends FormRequest
             'client_id' => ['required', 'exists:clients,id'],
             'order_ids' => ['required', 'array', 'min:1'],
             'order_ids.*' => ['integer', 'distinct', 'exists:service_orders,id'],
+            'apply_tax' => ['sometimes', 'boolean'],
             'tax_rate' => ['nullable', 'numeric', 'between:0,100'],
             'due_days' => ['nullable', 'integer', 'min:0', 'max:365'],
             'notes' => ['nullable', 'string', 'max:2000'],

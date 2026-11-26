@@ -20,8 +20,13 @@
                 <input id="due_at" name="due_at" type="date" value="{{ old('due_at', $invoice->due_at?->format('Y-m-d')) }}" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
             </div>
             <div>
-                <label for="tax_rate" class="mb-1 block text-sm font-medium">IVA (%)</label>
-                <input id="tax_rate" name="tax_rate" type="number" min="0" max="100" step="0.01" value="{{ old('tax_rate', $invoice->tax_rate) }}" required class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
+                <label class="mb-1 flex items-center gap-2 text-sm font-medium">
+                    <input type="hidden" name="apply_tax" value="0">
+                    <input type="checkbox" name="apply_tax" value="1" @checked(old('apply_tax', (float) $invoice->tax_rate > 0))>
+                    Aplicar IVA
+                </label>
+                <label for="tax_rate" class="mb-1 block text-sm text-slate-500">Tasa de IVA (%)</label>
+                <input id="tax_rate" name="tax_rate" type="number" min="0" max="100" step="0.01" value="{{ old('tax_rate', (float) $invoice->tax_rate > 0 ? $invoice->tax_rate : 16) }}" required class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
             </div>
         </div>
 

@@ -39,8 +39,15 @@
 
             @if ($orders->isNotEmpty())
                 <div class="grid max-w-xl gap-4 sm:grid-cols-2">
-                    <div><label class="mb-1 block text-sm font-medium">IVA (%)</label>
-                        <input name="tax_rate" type="number" step="0.01" value="{{ old('tax_rate', 16) }}" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"></div>
+                    <div>
+                        <label class="mb-1 flex items-center gap-2 text-sm font-medium">
+                            <input type="hidden" name="apply_tax" value="0">
+                            <input type="checkbox" name="apply_tax" value="1" @checked(old('apply_tax', true))>
+                            Aplicar IVA
+                        </label>
+                        <label for="tax_rate" class="mb-1 block text-sm text-slate-500">Tasa de IVA (%)</label>
+                        <input id="tax_rate" name="tax_rate" type="number" min="0" max="100" step="0.01" value="{{ old('tax_rate', 16) }}" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
+                    </div>
                     <div><label class="mb-1 block text-sm font-medium">Días de vencimiento</label>
                         <input name="due_days" type="number" value="{{ old('due_days', 30) }}" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"></div>
                 </div>

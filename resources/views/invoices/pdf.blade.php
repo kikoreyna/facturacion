@@ -66,7 +66,7 @@
     @if((float) $invoice->discount_amount > 0)
         <tr><td>Descuento</td><td class="right">-{{ \App\Support\Currency::format($invoice->discount_amount, $invoice->currency) }}</td></tr>
     @endif
-    <tr><td>IVA ({{ rtrim(rtrim($invoice->tax_rate, '0'), '.') }}%)</td><td class="right">{{ \App\Support\Currency::format($invoice->tax, $invoice->currency) }}</td></tr>
+    <tr><td>{{ (float) $invoice->tax_rate > 0 ? 'IVA ('.rtrim(rtrim($invoice->tax_rate, '0'), '.').'%)' : 'Sin IVA' }}</td><td class="right">{{ \App\Support\Currency::format($invoice->tax, $invoice->currency) }}</td></tr>
     <tr class="grand"><td>Total</td><td class="right">{{ \App\Support\Currency::format($invoice->total, $invoice->currency) }}</td></tr>
 </table>
 

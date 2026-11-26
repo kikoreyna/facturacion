@@ -81,7 +81,7 @@
         @if ((float) $invoice->discount_amount > 0)
             <div class="flex justify-between text-rose-700"><span>Descuento</span><span>−{{ \App\Support\Currency::format($invoice->discount_amount, $invoice->currency) }}</span></div>
         @endif
-        <div class="flex justify-between"><span>IVA ({{ (float) $invoice->tax_rate }}%)</span><span>{{ \App\Support\Currency::format($invoice->tax, $invoice->currency) }}</span></div>
+        <div class="flex justify-between"><span>{{ (float) $invoice->tax_rate > 0 ? 'IVA ('.(float) $invoice->tax_rate.'%)' : 'Sin IVA' }}</span><span>{{ \App\Support\Currency::format($invoice->tax, $invoice->currency) }}</span></div>
         <div class="mt-2 flex justify-between border-t pt-2 text-lg font-bold"><span>Total</span><span>{{ \App\Support\Currency::format($invoice->total, $invoice->currency) }}</span></div>
     </div>
 @endsection

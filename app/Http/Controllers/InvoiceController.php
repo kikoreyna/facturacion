@@ -42,12 +42,13 @@ class InvoiceController extends Controller
     public function store(StoreInvoiceRequest $request, InvoicingService $invoicing): JsonResponse|RedirectResponse
     {
         $data = $request->validated();
+        $applyTax = ! array_key_exists('apply_tax', $data) || filter_var($data['apply_tax'], FILTER_VALIDATE_BOOLEAN);
 
         try {
             $invoice = $invoicing->createFromOrders(
                 Client::findOrFail($data['client_id']),
                 $data['order_ids'],
-                (float) ($data['tax_rate'] ?? 16),
+                $applyTax ? (float) ($data['tax_rate'] ?? 16) : 0.0,
                 $data['notes'] ?? null,
                 $data['due_days'] ?? 30,
             );
@@ -80,6 +81,7 @@ class InvoiceController extends Controller
             'due_at' => ['nullable', 'date'],
             'tax_rate' => ['required', 'numeric', 'between:0,100'],
             'discount_amount' => ['required', 'numeric', 'min:0', 'max:'.$invoice->subtotal],
+            'apply_tax' => ['sometimes', 'boolean'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ]);
 
@@ -89,12 +91,14 @@ class InvoiceController extends Controller
 
             $discount = (float) $data['discount_amount'];
             $taxableSubtotal = max(0, (float) $lockedInvoice->subtotal - $discount);
-            $tax = round($taxableSubtotal * (float) $data['tax_rate'] / 100, 2);
+            $applyTax = ! array_key_exists('apply_tax', $data) || filter_var($data['apply_tax'], FILTER_VALIDATE_BOOLEAN);
+            $taxRate = $applyTax ? (float) $data['tax_rate'] : 0.0;
+            $tax = round($taxableSubtotal * $taxRate / 100, 2);
 
             $lockedInvoice->update([
                 'due_at' => $data['due_at'] ?? null,
                 'discount_amount' => $discount,
-                'tax_rate' => $data['tax_rate'],
+                'tax_rate' => $taxRate,
                 'tax' => $tax,
                 'total' => round($taxableSubtotal + $tax, 2),
                 'notes' => $data['notes'] ?? null,

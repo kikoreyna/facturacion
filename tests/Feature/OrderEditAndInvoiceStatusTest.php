@@ -118,6 +118,27 @@ class OrderEditAndInvoiceStatusTest extends TestCase
         $this->get(route('invoices.index'))->assertOk()->assertSee('Pagada');
     }
 
+    public function test_invoice_can_be_created_without_tax(): void
+    {
+        $order = $this->makeOrder();
+        app(ServiceOrderService::class)->changeStatus($order, ServiceOrder::COMPLETED);
+
+        $this->post(route('invoices.store'), [
+            'client_id' => Client::firstOrFail()->id,
+            'order_ids' => [$order->id],
+            'apply_tax' => '0',
+            'tax_rate' => 16,
+            'due_days' => 30,
+        ])->assertSessionHasNoErrors();
+
+        $invoice = Invoice::firstOrFail();
+        $this->assertSame('0.00', $invoice->tax_rate);
+        $this->assertSame('0.00', $invoice->tax);
+        $this->assertSame($invoice->subtotal, $invoice->total);
+        $this->get(route('invoices.show', $invoice))->assertOk()->assertSee('Sin IVA');
+        $this->get(route('invoices.index'))->assertOk()->assertSee('Sin IVA');
+    }
+
     public function test_issued_invoice_can_be_edited_with_discount_and_recalculated_totals(): void
     {
         $order = $this->makeOrder();
@@ -128,6 +149,7 @@ class OrderEditAndInvoiceStatusTest extends TestCase
 
         $this->put(route('invoices.update', $invoice), [
             'due_at' => '2026-12-31',
+            'apply_tax' => '1',
             'tax_rate' => 16,
             'discount_amount' => 100,
             'notes' => 'Descuento acordado',
@@ -140,6 +162,18 @@ class OrderEditAndInvoiceStatusTest extends TestCase
         $this->assertSame('Descuento acordado', $invoice->notes);
 
         $this->put(route('invoices.update', $invoice), [
+            'apply_tax' => '0',
+            'tax_rate' => 16,
+            'discount_amount' => 100,
+        ])->assertRedirect(route('invoices.show', $invoice));
+
+        $invoice->refresh();
+        $this->assertSame('0.00', $invoice->tax_rate);
+        $this->assertSame('0.00', $invoice->tax);
+        $this->assertSame('750.00', $invoice->total);
+
+        $this->put(route('invoices.update', $invoice), [
+            'apply_tax' => '1',
             'tax_rate' => 16,
             'discount_amount' => 10000,
         ])->assertSessionHasErrors('discount_amount');
