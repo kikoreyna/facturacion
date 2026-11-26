@@ -114,6 +114,83 @@ class OrderEditAndInvoiceStatusTest extends TestCase
         $this->assertNotNull($invoice->paid_at);
 
         $this->patch(route('invoices.status', $invoice), ['status' => 'sent'])->assertSessionHasErrors('status');
+        $this->patch(route('invoices.cancel', $invoice))->assertSessionHasErrors('status');
         $this->get(route('invoices.index'))->assertOk()->assertSee('Pagada');
+    }
+
+    public function test_issued_invoice_can_be_edited_with_discount_and_recalculated_totals(): void
+    {
+        $order = $this->makeOrder();
+        app(ServiceOrderService::class)->changeStatus($order, ServiceOrder::COMPLETED);
+        $invoice = app(InvoicingService::class)->createFromOrders(Client::firstOrFail(), [$order->id]);
+
+        $this->get(route('invoices.edit', $invoice))->assertOk()->assertSee('Descuento');
+
+        $this->put(route('invoices.update', $invoice), [
+            'due_at' => '2026-12-31',
+            'tax_rate' => 16,
+            'discount_amount' => 100,
+            'notes' => 'Descuento acordado',
+        ])->assertRedirect(route('invoices.show', $invoice));
+
+        $invoice->refresh();
+        $this->assertSame('100.00', $invoice->discount_amount);
+        $this->assertSame('120.00', $invoice->tax);
+        $this->assertSame('870.00', $invoice->total);
+        $this->assertSame('Descuento acordado', $invoice->notes);
+
+        $this->put(route('invoices.update', $invoice), [
+            'tax_rate' => 16,
+            'discount_amount' => 10000,
+        ])->assertSessionHasErrors('discount_amount');
+    }
+
+    public function test_invoice_can_be_cancelled_and_its_orders_released_for_reinvoicing(): void
+    {
+        $order = $this->makeOrder();
+        app(ServiceOrderService::class)->changeStatus($order, ServiceOrder::COMPLETED);
+        $invoice = app(InvoicingService::class)->createFromOrders(Client::firstOrFail(), [$order->id]);
+
+        $this->patch(route('invoices.cancel', $invoice), [
+            'cancellation_reason' => 'Descuento aplicado posteriormente',
+        ])->assertRedirect(route('invoices.show', $invoice));
+
+        $invoice->refresh();
+        $order->refresh();
+        $this->assertSame(Invoice::CANCELLED, $invoice->status);
+        $this->assertNotNull($invoice->cancelled_at);
+        $this->assertSame('Descuento aplicado posteriormente', $invoice->cancellation_reason);
+        $this->assertNull($order->invoice_id);
+        $this->assertSame(ServiceOrder::COMPLETED, $order->status);
+        $this->get(route('invoices.show', $invoice))->assertOk()->assertSee('Factura cancelada');
+        $this->patch(route('invoices.status', $invoice), ['status' => Invoice::PAID])->assertSessionHasErrors('status');
+
+        $replacement = app(InvoicingService::class)->createFromOrders(Client::firstOrFail(), [$order->id]);
+        $this->assertNotSame($invoice->id, $replacement->id);
+    }
+
+    public function test_paid_and_cancelled_invoices_cannot_be_edited_or_cancelled_again(): void
+    {
+        $order = $this->makeOrder();
+        app(ServiceOrderService::class)->changeStatus($order, ServiceOrder::COMPLETED);
+        $invoice = app(InvoicingService::class)->createFromOrders(Client::firstOrFail(), [$order->id]);
+        $invoice->update(['status' => Invoice::PAID]);
+
+        $this->get(route('invoices.edit', $invoice))->assertSessionHasErrors('status');
+        $this->put(route('invoices.update', $invoice), [
+            'tax_rate' => 16,
+            'discount_amount' => 0,
+        ])->assertSessionHasErrors('status');
+
+        $secondOrder = $this->makeOrder();
+        app(ServiceOrderService::class)->changeStatus($secondOrder, ServiceOrder::COMPLETED);
+        $cancelledInvoice = app(InvoicingService::class)->createFromOrders(Client::firstOrFail(), [$secondOrder->id]);
+        $this->patch(route('invoices.cancel', $cancelledInvoice))->assertSessionHasNoErrors();
+        $this->get(route('invoices.edit', $cancelledInvoice))->assertSessionHasErrors('status');
+        $this->put(route('invoices.update', $cancelledInvoice), [
+            'tax_rate' => 16,
+            'discount_amount' => 0,
+        ])->assertSessionHasErrors('status');
+        $this->patch(route('invoices.cancel', $cancelledInvoice))->assertSessionHasErrors('status');
     }
 }

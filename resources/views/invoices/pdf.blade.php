@@ -25,6 +25,10 @@
     <td class="right"><strong>FACTURA {{ $invoice->number }}</strong><br>
         Emisión: {{ $invoice->issued_at->format('d/m/Y') }}<br>
         @if($invoice->due_at) Vence: {{ $invoice->due_at->format('d/m/Y') }} @endif
+        @if($invoice->status === \App\Models\Invoice::CANCELLED)
+            <br><strong>FACTURA CANCELADA</strong>
+            @if($invoice->cancelled_at)<br>Cancelada: {{ $invoice->cancelled_at->format('d/m/Y H:i') }}@endif
+        @endif
     </td>
 </tr></table>
 
@@ -59,10 +63,16 @@
 
 <table class="totals">
     <tr><td>Subtotal</td><td class="right">{{ \App\Support\Currency::format($invoice->subtotal, $invoice->currency) }}</td></tr>
+    @if((float) $invoice->discount_amount > 0)
+        <tr><td>Descuento</td><td class="right">-{{ \App\Support\Currency::format($invoice->discount_amount, $invoice->currency) }}</td></tr>
+    @endif
     <tr><td>IVA ({{ rtrim(rtrim($invoice->tax_rate, '0'), '.') }}%)</td><td class="right">{{ \App\Support\Currency::format($invoice->tax, $invoice->currency) }}</td></tr>
     <tr class="grand"><td>Total</td><td class="right">{{ \App\Support\Currency::format($invoice->total, $invoice->currency) }}</td></tr>
 </table>
 
 @if($invoice->notes)<p class="muted"><strong>Notas:</strong> {{ $invoice->notes }}</p>@endif
+@if($invoice->status === \App\Models\Invoice::CANCELLED && $invoice->cancellation_reason)
+    <p class="muted"><strong>Motivo de cancelación:</strong> {{ $invoice->cancellation_reason }}</p>
+@endif
 </body>
 </html>

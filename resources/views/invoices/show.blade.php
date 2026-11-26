@@ -12,6 +12,9 @@
                                @if ($invoice->paid_at) · Pagada {{ $invoice->paid_at->format('d/m/Y') }} @endif</p>
                        </div>
                        <div class="flex flex-wrap gap-2">
+                           @if (in_array($invoice->status, [\App\Models\Invoice::ISSUED, \App\Models\Invoice::SENT], true))
+                               <a href="{{ route('invoices.edit', $invoice) }}" class="rounded-md bg-sky-600 px-4 py-2 text-sm text-white">Editar factura</a>
+                           @endif
                            @if ($invoice->status === 'issued')
                                <form method="POST" action="{{ route('invoices.status', $invoice) }}">
                                    @csrf @method('PATCH')
@@ -20,10 +23,19 @@
                                </form>
                            @endif
                            @if ($invoice->status !== 'paid')
+                               @if ($invoice->status !== \App\Models\Invoice::CANCELLED)
                                <form method="POST" action="{{ route('invoices.status', $invoice) }}">
                                    @csrf @method('PATCH')
                                    <input type="hidden" name="status" value="paid">
                                    <button class="rounded-md bg-emerald-600 px-4 py-2 text-sm text-white">Marcar pagada</button>
+                               </form>
+                               @endif
+                           @endif
+                           @if (in_array($invoice->status, [\App\Models\Invoice::ISSUED, \App\Models\Invoice::SENT], true))
+                               <form method="POST" action="{{ route('invoices.cancel', $invoice) }}" onsubmit="return confirm('¿Cancelar esta factura? Sus órdenes quedarán disponibles para facturarse nuevamente.');">
+                                   @csrf @method('PATCH')
+                                   <input type="text" name="cancellation_reason" maxlength="2000" placeholder="Motivo (opcional)" aria-label="Motivo de cancelación" class="rounded-md border border-slate-300 px-3 py-2 text-sm">
+                                   <button class="rounded-md bg-rose-600 px-4 py-2 text-sm text-white">Cancelar factura</button>
                                </form>
                            @endif
             <a href="{{ route('invoices.pdf', $invoice) }}" target="_blank" class="rounded-md bg-slate-800 px-4 py-2 text-sm text-white">Ver PDF</a>
@@ -33,6 +45,18 @@
 
     @if ($errors->any())
         <div class="mb-4 rounded-md bg-rose-50 p-3 text-sm text-rose-700">@foreach ($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>
+    @endif
+
+    @if ($invoice->status === \App\Models\Invoice::CANCELLED)
+        <div class="mb-4 rounded-md bg-rose-50 p-3 text-sm text-rose-700">
+            Factura cancelada
+            @if ($invoice->cancelled_at)
+                el {{ $invoice->cancelled_at->format('d/m/Y H:i') }}.
+            @endif
+            @if ($invoice->cancellation_reason)
+                Motivo: {{ $invoice->cancellation_reason }}
+            @endif
+        </div>
     @endif
 
     @foreach ($invoice->serviceOrders as $order)
@@ -54,6 +78,9 @@
 
     <div class="ml-auto max-w-xs rounded-xl bg-white p-5 text-sm shadow-sm">
         <div class="flex justify-between"><span>Subtotal</span><span>{{ \App\Support\Currency::format($invoice->subtotal, $invoice->currency) }}</span></div>
+        @if ((float) $invoice->discount_amount > 0)
+            <div class="flex justify-between text-rose-700"><span>Descuento</span><span>−{{ \App\Support\Currency::format($invoice->discount_amount, $invoice->currency) }}</span></div>
+        @endif
         <div class="flex justify-between"><span>IVA ({{ (float) $invoice->tax_rate }}%)</span><span>{{ \App\Support\Currency::format($invoice->tax, $invoice->currency) }}</span></div>
         <div class="mt-2 flex justify-between border-t pt-2 text-lg font-bold"><span>Total</span><span>{{ \App\Support\Currency::format($invoice->total, $invoice->currency) }}</span></div>
     </div>

@@ -13,6 +13,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -66,11 +67,95 @@ class InvoiceController extends Controller
         return $request->wantsJson() ? response()->json($invoice) : view('invoices.show', compact('invoice'));
     }
 
+    public function edit(Invoice $invoice): View
+    {
+        $this->ensureEditable($invoice);
+
+        return view('invoices.edit', compact('invoice'));
+    }
+
+    public function update(Request $request, Invoice $invoice): RedirectResponse|JsonResponse
+    {
+        $data = $request->validate([
+            'due_at' => ['nullable', 'date'],
+            'tax_rate' => ['required', 'numeric', 'between:0,100'],
+            'discount_amount' => ['required', 'numeric', 'min:0', 'max:'.$invoice->subtotal],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $invoice = DB::transaction(function () use ($invoice, $data) {
+            $lockedInvoice = Invoice::query()->lockForUpdate()->findOrFail($invoice->id);
+            $this->ensureEditable($lockedInvoice);
+
+            $discount = (float) $data['discount_amount'];
+            $taxableSubtotal = max(0, (float) $lockedInvoice->subtotal - $discount);
+            $tax = round($taxableSubtotal * (float) $data['tax_rate'] / 100, 2);
+
+            $lockedInvoice->update([
+                'due_at' => $data['due_at'] ?? null,
+                'discount_amount' => $discount,
+                'tax_rate' => $data['tax_rate'],
+                'tax' => $tax,
+                'total' => round($taxableSubtotal + $tax, 2),
+                'notes' => $data['notes'] ?? null,
+            ]);
+
+            return $lockedInvoice;
+        });
+
+        return $request->wantsJson()
+            ? response()->json($invoice)
+            : redirect()->route('invoices.show', $invoice)->with('status', 'Factura actualizada.');
+    }
+
+    public function cancel(Request $request, Invoice $invoice): JsonResponse|RedirectResponse
+    {
+        $data = $request->validate([
+            'cancellation_reason' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $invoice = DB::transaction(function () use ($invoice, $data) {
+            $lockedInvoice = Invoice::query()->lockForUpdate()->findOrFail($invoice->id);
+
+            if ($lockedInvoice->status === Invoice::PAID) {
+                throw ValidationException::withMessages(['status' => 'No se puede cancelar una factura pagada.']);
+            }
+
+            if ($lockedInvoice->status === Invoice::CANCELLED) {
+                throw ValidationException::withMessages(['status' => 'La factura ya está cancelada.']);
+            }
+
+            $orders = $lockedInvoice->serviceOrders()->lockForUpdate()->get();
+            $lockedInvoice->update([
+                'status' => Invoice::CANCELLED,
+                'cancelled_at' => now(),
+                'cancellation_reason' => $data['cancellation_reason'] ?? null,
+            ]);
+
+            foreach ($orders as $order) {
+                $order->update([
+                    'invoice_id' => null,
+                    'status' => ServiceOrder::COMPLETED,
+                ]);
+            }
+
+            return $lockedInvoice;
+        });
+
+        return $request->wantsJson()
+            ? response()->json($invoice)
+            : redirect()->route('invoices.show', $invoice)->with('status', 'Factura cancelada; sus órdenes quedaron disponibles para facturarse nuevamente.');
+    }
+
     public function updateStatus(Request $request, Invoice $invoice): JsonResponse|RedirectResponse
     {
         $status = $request->validate([
             'status' => ['required', 'in:'.Invoice::SENT.','.Invoice::PAID],
         ])['status'];
+
+        if ($invoice->status === Invoice::CANCELLED) {
+            throw ValidationException::withMessages(['status' => 'No se puede cambiar el estado de una factura cancelada.']);
+        }
 
         if ($invoice->status === Invoice::PAID) {
             throw ValidationException::withMessages(['status' => 'La factura ya está pagada.']);
@@ -96,5 +181,12 @@ class InvoiceController extends Controller
         return $request->boolean('download')
             ? $document->download("{$invoice->number}.pdf")
             : $document->stream("{$invoice->number}.pdf");
+    }
+
+    private function ensureEditable(Invoice $invoice): void
+    {
+        if (in_array($invoice->status, [Invoice::PAID, Invoice::CANCELLED], true)) {
+            throw ValidationException::withMessages(['status' => 'No se puede editar una factura pagada o cancelada.']);
+        }
     }
 }

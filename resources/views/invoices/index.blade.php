@@ -17,7 +17,11 @@
                         <td>{{ $invoice->issued_at->format('d/m/Y') }}</td>
                         <td><span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs">{{ \App\Models\Invoice::STATUS_LABELS[$invoice->status] ?? $invoice->status }}</span></td>
                         <td class="text-right">{{ \App\Support\Currency::format($invoice->total, $invoice->currency) }}</td>
-                        <td class="text-right"><a class="text-sky-600 hover:underline" href="{{ route('invoices.pdf', $invoice) }}" target="_blank">PDF</a></td>
+                        <td class="text-right"><a class="text-sky-600 hover:underline" href="{{ route('invoices.pdf', $invoice) }}" target="_blank">PDF</a>
+                            @if (in_array($invoice->status, [\App\Models\Invoice::ISSUED, \App\Models\Invoice::SENT], true))
+                                · <a class="text-sky-600 hover:underline" href="{{ route('invoices.edit', $invoice) }}">Editar</a>
+                            @endif
+                        </td>
                     </tr>
                 @empty
                     <tr><td colspan="6" class="py-4 text-center text-slate-400">Sin facturas.</td></tr>
