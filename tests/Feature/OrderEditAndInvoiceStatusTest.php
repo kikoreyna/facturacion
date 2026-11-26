@@ -113,9 +113,43 @@ class OrderEditAndInvoiceStatusTest extends TestCase
         $this->assertSame(Invoice::PAID, $invoice->status);
         $this->assertNotNull($invoice->paid_at);
 
-        $this->patch(route('invoices.status', $invoice), ['status' => 'sent'])->assertSessionHasErrors('status');
+        $this->patch(route('invoices.status', $invoice), ['status' => 'sent'])->assertForbidden();
         $this->patch(route('invoices.cancel', $invoice))->assertSessionHasErrors('status');
         $this->get(route('invoices.index'))->assertOk()->assertSee('Pagada');
+    }
+
+    public function test_only_admin_can_revert_a_paid_invoice_status(): void
+    {
+        $order = $this->makeOrder();
+        app(ServiceOrderService::class)->changeStatus($order, ServiceOrder::COMPLETED);
+        $invoice = app(InvoicingService::class)->createFromOrders(Client::firstOrFail(), [$order->id]);
+        $invoice->update([
+            'status' => Invoice::PAID,
+            'sent_at' => now(),
+            'paid_at' => now(),
+        ]);
+
+        $this->get(route('invoices.show', $invoice))->assertOk()->assertDontSee('Corregir estado');
+        $this->patch(route('invoices.status', $invoice), ['status' => Invoice::SENT])->assertForbidden();
+        $this->assertSame(Invoice::PAID, $invoice->fresh()->status);
+
+        $admin = User::factory()->create();
+        $admin->forceFill(['is_admin' => true])->save();
+        $this->actingAs($admin);
+
+        $this->get(route('invoices.show', $invoice))->assertOk()->assertSee('Corregir estado');
+        $this->patch(route('invoices.status', $invoice), ['status' => Invoice::SENT])->assertSessionHasNoErrors();
+        $invoice->refresh();
+        $this->assertSame(Invoice::SENT, $invoice->status);
+        $this->assertNull($invoice->paid_at);
+        $this->assertNotNull($invoice->sent_at);
+
+        $invoice->update(['status' => Invoice::PAID, 'paid_at' => now()]);
+        $this->patch(route('invoices.status', $invoice), ['status' => Invoice::ISSUED])->assertSessionHasNoErrors();
+        $invoice->refresh();
+        $this->assertSame(Invoice::ISSUED, $invoice->status);
+        $this->assertNull($invoice->paid_at);
+        $this->assertNull($invoice->sent_at);
     }
 
     public function test_invoice_can_be_created_without_tax(): void

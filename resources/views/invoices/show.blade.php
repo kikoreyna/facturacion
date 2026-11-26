@@ -31,6 +31,16 @@
                                </form>
                                @endif
                            @endif
+                           @if ($invoice->status === \App\Models\Invoice::PAID && auth()->user()->isAdmin())
+                               <form method="POST" action="{{ route('invoices.status', $invoice) }}" class="flex gap-2">
+                                   @csrf @method('PATCH')
+                                   <select name="status" aria-label="Corregir estado de factura pagada" class="rounded-md border border-slate-300 px-2 py-2 text-sm">
+                                       <option value="{{ \App\Models\Invoice::SENT }}">Enviada a cobro</option>
+                                       <option value="{{ \App\Models\Invoice::ISSUED }}">Emitida</option>
+                                   </select>
+                                   <button class="rounded-md bg-amber-600 px-4 py-2 text-sm text-white">Corregir estado</button>
+                               </form>
+                           @endif
                            @if (in_array($invoice->status, [\App\Models\Invoice::ISSUED, \App\Models\Invoice::SENT], true))
                                <form method="POST" action="{{ route('invoices.cancel', $invoice) }}" onsubmit="return confirm('¿Cancelar esta factura? Sus órdenes quedarán disponibles para facturarse nuevamente.');">
                                    @csrf @method('PATCH')

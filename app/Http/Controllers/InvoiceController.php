@@ -153,15 +153,25 @@ class InvoiceController extends Controller
 
     public function updateStatus(Request $request, Invoice $invoice): JsonResponse|RedirectResponse
     {
-        $status = $request->validate([
-            'status' => ['required', 'in:'.Invoice::SENT.','.Invoice::PAID],
-        ])['status'];
-
         if ($invoice->status === Invoice::CANCELLED) {
             throw ValidationException::withMessages(['status' => 'No se puede cambiar el estado de una factura cancelada.']);
         }
 
-        if ($invoice->status === Invoice::PAID) {
+        $isAdmin = $request->user()->isAdmin();
+        if ($invoice->status === Invoice::PAID && ! $isAdmin) {
+            abort(403);
+        }
+
+        $allowedStatuses = [Invoice::SENT, Invoice::PAID];
+        if ($invoice->status === Invoice::PAID && $isAdmin) {
+            $allowedStatuses[] = Invoice::ISSUED;
+        }
+
+        $status = $request->validate([
+            'status' => ['required', 'in:'.implode(',', $allowedStatuses)],
+        ])['status'];
+
+        if ($invoice->status === Invoice::PAID && $status === Invoice::PAID) {
             throw ValidationException::withMessages(['status' => 'La factura ya está pagada.']);
         }
 
@@ -171,7 +181,7 @@ class InvoiceController extends Controller
 
         $invoice->update([
             'status' => $status,
-            'sent_at' => $invoice->sent_at ?? now(),
+            'sent_at' => $status === Invoice::ISSUED ? null : ($invoice->sent_at ?? now()),
             'paid_at' => $status === Invoice::PAID ? now() : null,
         ]);
 

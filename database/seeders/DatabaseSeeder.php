@@ -17,10 +17,11 @@ class DatabaseSeeder extends Seeder
     {
         // User::factory(10)->create();
 
-        User::updateOrCreate(
+        $admin = User::updateOrCreate(
             ['email' => 'admin@xisatech.com'],
             ['name' => 'Administrador', 'password' => 'admin12345'],
         );
+        $admin->forceFill(['is_admin' => true])->save();
 
         $this->call(TariffSeeder::class);
     }
