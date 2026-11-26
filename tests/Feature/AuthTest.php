@@ -12,7 +12,7 @@ class AuthTest extends TestCase
 
     public function test_guests_are_redirected_to_login(): void
     {
-        foreach (["/", "/clients", "/services", "/tariff-lists", "/service-orders", "/invoices"] as $uri) {
+        foreach (["/", "/clients", "/services", "/tariff-lists", "/service-orders", "/invoices", "/users"] as $uri) {
             $this->get($uri)->assertRedirect(route("login"));
         }
     }

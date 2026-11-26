@@ -7,6 +7,7 @@ use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\ServiceController;
 use App\Http\Controllers\ServiceOrderController;
 use App\Http\Controllers\TariffListController;
+use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function () {
@@ -22,6 +23,9 @@ Route::middleware('auth')->group(function () {
     Route::resource('clients', ClientController::class)->except(['show', 'destroy']);
     Route::resource('services', ServiceController::class)->except(['show', 'destroy']);
     Route::resource('tariff-lists', TariffListController::class)->except(['show', 'destroy']);
+    Route::middleware('can:manage-users')->group(function () {
+        Route::resource('users', UserController::class)->except(['show']);
+    });
 
     Route::prefix('service-orders')->name('service-orders.')->group(function () {
         Route::get('/', [ServiceOrderController::class, 'index'])->name('index');

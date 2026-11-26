@@ -16,6 +16,9 @@
             ['Órdenes', 'service-orders.index', 'service-orders.*'],
             ['Facturas', 'invoices.index', 'invoices.*'],
         ];
+        if (auth()->user()->isAdmin()) {
+            $links[] = ['Usuarios', 'users.index', 'users.*'];
+        }
     @endphp
 
     <nav class="bg-slate-900 text-white shadow">
